@@ -1,0 +1,11 @@
+# Arquivos brutos de dados (excedem o limite de 100 MB do GitHub)
+*.csv
+*.zip
+nfl-big-data-bowl-2027/
+
+# Ambientes e arquivos temporários
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
