@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NFL Big Data Bowl — Dashboard PySpark & Databricks</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111a2e;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --accent-3: #f59e0b;
+      --accent-4: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1.5rem 4rem;
+    }
+    .container { max-width: 1240px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      margin-bottom: 0.5rem;
+    }
+    h1 { font-size: 1.85rem; font-weight: 700; color: #f8fafc; }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin-top: 0.25rem; }
+    .repo-link {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.875rem;
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      transition: border-color 0.2s;
+    }
+    .repo-link:hover { border-color: var(--accent); }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 2rem; font-weight: 700; margin-top: 0.25rem; color: #f8fafc; }
+    .kpi-sub { font-size: 0.8rem; color: var(--accent); margin-top: 0.2rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+      gap: 1.25rem;
+    }
+    @media (max-width: 600px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card.full { grid-column: 1 / -1; }
+    .card h2 { font-size: 1.1rem; font-weight: 600; color: #f8fafc; }
+    .card p { font-size: 0.875rem; color: var(--muted); }
+    .chart-wrap { position: relative; height: 310px; width: 100%; }
+
+    details {
+      margin-top: 0.25rem;
+      border-top: 1px solid var(--border);
+      padding-top: 0.65rem;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-weight: 500;
+      user-select: none;
+    }
+    pre {
+      margin-top: 0.6rem;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      overflow-x: auto;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+    footer {
+      margin-top: 2.5rem;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <span class="badge">Databricks Serverless · PySpark · Delta Lake</span>
+        <h1>NFL Big Data Bowl (2023–2025)</h1>
+        <p class="subtitle">Visualização exploratória gerada diretamente via agregações em PySpark sobre as tabelas padronizadas de <code>workspace.default</code>.</p>
+      </div>
+      <a class="repo-link" href="https://github.com/Murillo01/nfl-big-data-bowl-databricks" target="_blank" rel="noopener">
+        Ver repositório no GitHub →
+      </a>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Jogadores analisados</div>
+        <div class="kpi-value" id="kpi-jogadores">—</div>
+        <div class="kpi-sub">schema_players</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Jogos (2023–2025)</div>
+        <div class="kpi-value" id="kpi-jogos">—</div>
+        <div class="kpi-sub">schema_games</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Avaliações do Combine</div>
+        <div class="kpi-value" id="kpi-combine">—</div>
+        <div class="kpi-sub">schema_combine_results</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Registros Jogador-Jogada</div>
+        <div class="kpi-value" id="kpi-jogadas">—</div>
+        <div class="kpi-sub">schema_player_play</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <!-- Gráfico 1 -->
+      <article class="card">
+        <div>
+          <h2>1. Top 10 Posições — Total vs. Draftados</h2>
+          <p>Distribuição dos atletas avaliados por posição na NFL e quantos foram selecionados no Draft.</p>
+        </div>
+        <div class="chart-wrap"><canvas id="chartPosicoes"></canvas></div>
+        <details>
+          <summary>Ver código PySpark</summary>
+          <pre>players.filter(F.col("nfl_position").isNotNull())
+  .groupBy("nfl_position")
+  .agg(F.count("*").alias("total"), F.count("draft_round").alias("draftados"))
+  .orderBy(F.desc("total")).limit(10)</pre>
+        </details>
+      </article>
+
+      <!-- Gráfico 2 -->
+      <article class="card">
+        <div>
+          <h2>2. Combine vs. Titularidade na NFL</h2>
+          <p>Média de jogos como titular na carreira (<code>career_games_started</code>) por faixa de nota final no Combine.</p>
+        </div>
+        <div class="chart-wrap"><canvas id="chartCarreira"></canvas></div>
+        <details>
+          <summary>Ver código PySpark</summary>
+          <pre>combine.join(career, on="nfl_id", how="inner")
+  .withColumn("faixa_nota", F.when(F.col("ngs_final_score") >= 80, "80+ (Elite)")...)
+  .groupBy("faixa_nota")
+  .agg(F.round(F.avg("career_games_started"), 1).alias("media_jogos_titular"))</pre>
+        </details>
+      </article>
+
+      <!-- Gráfico 3 -->
+      <article class="card">
+        <div>
+          <h2>3. Velocidade (40-Yard Dash) e Salto Vertical</h2>
+          <p>Média de tempo nos 40 jardas (segundos, menor é melhor) e impulsão vertical (polegadas) por grupo de posição.</p>
+        </div>
+        <div class="chart-wrap"><canvas id="chartCombine"></canvas></div>
+        <details>
+          <summary>Ver código PySpark</summary>
+          <pre>combine.groupBy("combine_position")
+  .agg(F.round(F.avg("forty"), 2).alias("media_forty"),
+       F.round(F.avg("vertical"), 1).alias("media_vertical"))
+  .orderBy(F.asc("media_forty"))</pre>
+        </details>
+      </article>
+
+      <!-- Gráfico 4 -->
+      <article class="card">
+        <div>
+          <h2>4. Top 10 Universidades com Mais Draftados</h2>
+          <p>Quantidade de jogadores draftados entre 2023 e 2025 por universidade de origem.</p>
+        </div>
+        <div class="chart-wrap"><canvas id="chartUniversidades"></canvas></div>
+        <details>
+          <summary>Ver código PySpark</summary>
+          <pre>players.filter(F.col("draft_round").isNotNull())
+  .groupBy("college_name")
+  .agg(F.count("*").alias("draftados"),
+       F.round(F.avg("draft_overall_pick"), 1).alias("pick_medio"))
+  .orderBy(F.desc("draftados")).limit(10)</pre>
+        </details>
+      </article>
+
+      <!-- Gráfico 5 -->
+      <article class="card full">
+        <div>
+          <h2>5. Formações Ofensivas — Volume de Jogadas e Média de Jardas</h2>
+          <p>Comparação entre quantidade de jogadas únicas e média de jardas ganhas (<code>yards_gained</code>) por formação.</p>
+        </div>
+        <div class="chart-wrap"><canvas id="chartFormacoes"></canvas></div>
+        <details>
+          <summary>Ver código PySpark</summary>
+          <pre>plays.select("game_id", "play_id", "offense_formation", "yards_gained")
+  .dropDuplicates(["game_id", "play_id"])
+  .groupBy("offense_formation")
+  .agg(F.count("*").alias("jogadas"),
+       F.round(F.avg("yards_gained"), 2).alias("media_jardas"))
+  .orderBy(F.desc("jogadas")).limit(8)</pre>
+        </details>
+      </article>
+    </section>
+
+    <footer>
+      Dados processados no Databricks Free Edition (Serverless) via <code>notebooks/Analises_NFL_Spark.py</code>.
+    </footer>
+  </div>
+
+  <script>
+    const sparkData = {
+      kpis: {
+        total_jogadores: 510,
+        total_jogos: 1002,
+        total_combine: 510,
+        total_registros_jogadas: 314197
+      },
+      por_posicao: [
+        { posicao: "WR", total: 106, draftados: 76 },
+        { posicao: "CB", total: 60, draftados: 51 },
+        { posicao: "G", total: 51, draftados: 39 },
+        { posicao: "T", total: 50, draftados: 35 },
+        { posicao: "DT", total: 47, draftados: 34 },
+        { posicao: "TE", total: 42, draftados: 31 },
+        { posicao: "DE", total: 36, draftados: 26 },
+        { posicao: "OLB", total: 30, draftados: 25 },
+        { posicao: "SS", total: 28, draftados: 25 },
+        { posicao: "FS", total: 25, draftados: 18 }
+      ],
+      combine_por_posicao: [
+        { posicao: "WR", media_forty: 4.47, media_vertical: 36.6, atletas: 107 },
+        { posicao: "DB", media_forty: 4.49, media_vertical: 36.2, atletas: 122 },
+        { posicao: "TE", media_forty: 4.7, media_vertical: 34.6, atletas: 42 },
+        { posicao: "DL", media_forty: 4.86, media_vertical: 32.1, atletas: 118 },
+        { posicao: "OL", media_forty: 5.15, media_vertical: 30.1, atletas: 121 }
+      ],
+      top_universidades: [
+        { universidade: "Georgia", draftados: 19, pick_medio: 108.8 },
+        { universidade: "Alabama", draftados: 13, pick_medio: 98.6 },
+        { universidade: "Ohio State", draftados: 12, pick_medio: 103.3 },
+        { universidade: "Texas", draftados: 12, pick_medio: 105.4 },
+        { universidade: "Louisiana State", draftados: 11, pick_medio: 103.9 },
+        { universidade: "Florida State", draftados: 10, pick_medio: 102.2 },
+        { universidade: "South Carolina", draftados: 10, pick_medio: 145.0 },
+        { universidade: "Mississippi", draftados: 9, pick_medio: 140.0 },
+        { universidade: "Michigan", draftados: 9, pick_medio: 179.3 },
+        { universidade: "Washington", draftados: 8, pick_medio: 87.6 }
+      ],
+      combine_vs_carreira: [
+        { faixa_nota: "80+ (Elite)", media_jogos_titular: 20.5, jogadores: 62 },
+        { faixa_nota: "70-79 (Alto)", media_jogos_titular: 9.7, jogadores: 213 },
+        { faixa_nota: "60-69 (Médio)", media_jogos_titular: 3.2, jogadores: 199 },
+        { faixa_nota: "< 60 (Desenvolvimento)", media_jogos_titular: 0.7, jogadores: 35 }
+      ],
+      formacoes: [
+        { formacao: "SHOTGUN", jogadas: 64134, media_jardas: 5.37 },
+        { formacao: "SINGLEBACK", jogadas: 26579, media_jardas: 4.79 },
+        { formacao: "EMPTY", jogadas: 7865, media_jardas: 5.76 },
+        { formacao: "I_FORM", jogadas: 6432, media_jardas: 4.76 },
+        { formacao: "PISTOL", jogadas: 6268, media_jardas: 5.14 },
+        { formacao: "JUMBO", jogadas: 1127, media_jardas: 1.78 },
+        { formacao: "WILDCAT", jogadas: 346, media_jardas: 3.11 }
+      ]
+    };
+
+    document.getElementById("kpi-jogadores").textContent = sparkData.kpis.total_jogadores.toLocaleString("pt-BR");
+    document.getElementById("kpi-jogos").textContent = sparkData.kpis.total_jogos.toLocaleString("pt-BR");
+    document.getElementById("kpi-combine").textContent = sparkData.kpis.total_combine.toLocaleString("pt-BR");
+    document.getElementById("kpi-jogadas").textContent = sparkData.kpis.total_registros_jogadas.toLocaleString("pt-BR");
+
+    Chart.defaults.color = "#94a3b8";
+    Chart.defaults.borderColor = "rgba(148, 163, 184, 0.12)";
+
+    new Chart(document.getElementById("chartPosicoes"), {
+      type: "bar",
+      data: {
+        labels: sparkData.por_posicao.map(d => d.posicao),
+        datasets: [
+          { label: "Total avaliados", data: sparkData.por_posicao.map(d => d.total), backgroundColor: "rgba(56, 189, 248, 0.65)", borderRadius: 5 },
+          { label: "Draftados", data: sparkData.por_posicao.map(d => d.draftados), backgroundColor: "rgba(34, 197, 94, 0.8)", borderRadius: 5 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+    });
+
+    new Chart(document.getElementById("chartCarreira"), {
+      type: "bar",
+      data: {
+        labels: sparkData.combine_vs_carreira.map(d => `${d.faixa_nota} (${d.jogadores})`),
+        datasets: [
+          {
+            label: "Média de jogos como titular",
+            data: sparkData.combine_vs_carreira.map(d => d.media_jogos_titular),
+            backgroundColor: ["#22c55e", "#38bdf8", "#f59e0b", "#64748b"],
+            borderRadius: 6
+          }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+
+    new Chart(document.getElementById("chartCombine"), {
+      type: "bar",
+      data: {
+        labels: sparkData.combine_por_posicao.map(d => d.posicao),
+        datasets: [
+          {
+            label: "40-Yard Dash (s)",
+            data: sparkData.combine_por_posicao.map(d => d.media_forty),
+            backgroundColor: "rgba(245, 158, 11, 0.8)",
+            borderRadius: 5,
+            yAxisID: "y"
+          },
+          {
+            label: "Salto Vertical (pol)",
+            data: sparkData.combine_por_posicao.map(d => d.media_vertical),
+            backgroundColor: "rgba(168, 85, 247, 0.75)",
+            borderRadius: 5,
+            yAxisID: "y1"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } },
+        scales: {
+          y: { type: "linear", position: "left", title: { display: true, text: "Segundos (40yd)" } },
+          y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Polegadas (Vertical)" } }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("chartUniversidades"), {
+      type: "bar",
+      data: {
+        labels: sparkData.top_universidades.map(d => d.universidade),
+        datasets: [
+          {
+            label: "Jogadores draftados",
+            data: sparkData.top_universidades.map(d => d.draftados),
+            backgroundColor: "rgba(56, 189, 248, 0.8)",
+            borderRadius: 5
+          }
+        ]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              afterLabel: (ctx) => `Pick médio: #${sparkData.top_universidades[ctx.dataIndex].pick_medio}`
+            }
+          }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("chartFormacoes"), {
+      type: "bar",
+      data: {
+        labels: sparkData.formacoes.map(d => d.formacao),
+        datasets: [
+          {
+            label: "Quantidade de jogadas",
+            data: sparkData.formacoes.map(d => d.jogadas),
+            backgroundColor: "rgba(56, 189, 248, 0.65)",
+            borderRadius: 5,
+            yAxisID: "y"
+          },
+          {
+            label: "Média de jardas ganhas",
+            data: sparkData.formacoes.map(d => d.media_jardas),
+            type: "line",
+            borderColor: "#22c55e",
+            backgroundColor: "#22c55e",
+            borderWidth: 2.5,
+            tension: 0.25,
+            yAxisID: "y1"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } },
+        scales: {
+          y: { type: "linear", position: "left", title: { display: true, text: "Jogadas" } },
+          y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Jardas / jogada" } }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
